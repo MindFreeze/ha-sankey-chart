@@ -1,0 +1,11 @@
+{
+  "common": {
+    "version": "Versión",
+    "invalid_configuration": "Configuración no válida",
+    "show_warning": "Mostrar advertencia",
+    "entity_not_found": "No se ha encontrado el estado de la entidad",
+    "missing_child": "Falta una entidad hija",
+    "loading": "Cargando...",
+    "editor_load_failed": "No se ha podido cargar el editor visual. Recarga la página y vuelve a intentarlo."
+  }
+}
