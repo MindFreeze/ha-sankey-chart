@@ -1,0 +1,11 @@
+{
+  "common": {
+    "version": "Bertsioa",
+    "invalid_configuration": "Konfigurazio baliogabea",
+    "show_warning": "Erakutsi abisua",
+    "entity_not_found": "Ez da entitatearen egoera aurkitu",
+    "missing_child": "Mendeko entitate bat falta da",
+    "loading": "Kargatzen...",
+    "editor_load_failed": "Ezin izan da editore bisuala kargatu. Birkargatu orria eta saiatu berriro."
+  }
+}
