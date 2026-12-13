@@ -3,6 +3,7 @@ import * as cz from './languages/cz.json';
 import * as sk from './languages/sk.json';
 import * as nl from './languages/nl.json';
 import * as pt from './languages/pt-BR.json';
+import * as es from './languages/es.json';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const languages: any = {
@@ -11,6 +12,7 @@ const languages: any = {
   sk: sk,
   nl: nl,
   pt: pt,
+  es: es,
 };
 
 export function registerTranslations(strings: Record<string, Record<string, unknown>>): void {
