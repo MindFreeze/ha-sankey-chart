@@ -3,6 +3,7 @@ import {
   addNode,
   autoconfigToManual,
   ensureV4,
+  getNetFlows,
   getSectionCount,
   incoming,
   incompleteNodes,
@@ -15,6 +16,7 @@ import {
   removeNode,
   removeSection,
   sectionNodes,
+  setNetFlows,
   updateLink,
   updateNode,
   updateSectionConfig,
@@ -528,6 +530,61 @@ describe('incomplete nodes', () => {
     expect(orphanedNodes(config, broken).map(n => n.id)).toEqual(['p', 'q']);
     expect(orphanedNodes(broken, removeNode(broken, 'a').config).map(n => n.id)).toEqual(['r']);
     expect(orphanedNodes(config, moveNode(config, 'b', 2).config).map(n => n.id)).toEqual(['p', 'q']);
+  });
+});
+
+describe('net flows', () => {
+  const sources = [
+    { type: 'solar', stat_energy_from: 'sensor.solar' },
+    { type: 'battery', stat_energy_from: 'sensor.discharge', stat_energy_to: 'sensor.charge' },
+    { type: 'grid', stat_energy_from: 'sensor.import', stat_energy_to: 'sensor.export' },
+  ];
+  const net = (): SankeyChartConfig =>
+    deepFreeze({
+      type: 'custom:sankey-chart',
+      nodes: [
+        { id: 'sensor.solar' },
+        { id: 'sensor.discharge', name: 'My battery', color: 'red', subtract_entities: ['sensor.charge'] },
+        { id: 'renamed', entity_id: 'sensor.import', subtract_entities: ['sensor.other', 'sensor.export'] },
+        { id: 'sensor.charge', section: 1, subtract_entities: ['sensor.discharge'] },
+        { id: 'sensor.export', section: 1, subtract_entities: ['sensor.import'] },
+        { id: 'sensor.car', section: 2, subtract_entities: ['sensor.charge'] },
+      ],
+      links: [{ source: 'sensor.discharge', target: 'sensor.car' }],
+    });
+
+  it('switches only the opposite flow of grid and battery nodes, and back', () => {
+    const config = net();
+    expect(getNetFlows(config, sources)).toBe(true);
+    const gross = setNetFlows(config, sources, false);
+    expect(getNetFlows(gross, sources)).toBe(false);
+    expect(gross).toEqual({
+      ...config,
+      nodes: [
+        { id: 'sensor.solar' },
+        { id: 'sensor.discharge', name: 'My battery', color: 'red' },
+        { id: 'renamed', entity_id: 'sensor.import', subtract_entities: ['sensor.other'] },
+        { id: 'sensor.charge', section: 1 },
+        { id: 'sensor.export', section: 1 },
+        { id: 'sensor.car', section: 2, subtract_entities: ['sensor.charge'] },
+      ],
+    });
+    expect(setNetFlows(gross, sources, true)).toEqual(config);
+  });
+
+  it('has no state without grid or battery nodes', () => {
+    expect(getNetFlows(net(), [])).toBeUndefined();
+    expect(getNetFlows(baseConfig(), sources)).toBeUndefined();
+    const config = baseConfig();
+    expect(setNetFlows(config, sources, true)).toBe(config);
+  });
+
+  it('leaves carbon nodes alone', () => {
+    const config = deepFreeze({
+      type: 'x',
+      nodes: [{ id: 'low', entity_id: 'sensor.import', type: 'low_carbon_energy' }],
+    }) as SankeyChartConfig;
+    expect(getNetFlows(config, sources)).toBeUndefined();
   });
 });
 

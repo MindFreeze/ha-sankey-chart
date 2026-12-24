@@ -416,6 +416,31 @@ describe('sankey-chart-editor', () => {
       expect(customize().disabled).toBe(false);
     });
 
+    it('keeps a net flows switch after customizing', async () => {
+      const callWS = jest.fn().mockResolvedValue({
+        energy_sources: [{ type: 'battery', stat_energy_from: 'sensor.discharge', stat_energy_to: 'sensor.charge' }],
+      });
+      editor.hass = { ...mockHass(), callWS } as unknown as HomeAssistant;
+      const netFlows = () =>
+        Array.from(editor.shadowRoot!.querySelectorAll('ha-form')).find(
+          f => (f as unknown as { schema: { name: string }[] }).schema?.[0]?.name === 'net_flows',
+        ) as (HTMLElement & { data: unknown }) | undefined;
+      await open(deepFreeze({ type: 'custom:sankey-chart', autoconfig: {} }) as SankeyChartConfig);
+      expect(netFlows()).toBeUndefined();
+      const nodes = [{ id: 'sensor.discharge', section: 0, subtract_entities: ['sensor.charge'] }];
+      bridge().reportGenerated({ nodes, links: [], sections: [{}] });
+      await setAutoconfig(false);
+      expect(netFlows()!.data).toEqual({ net_flows: true });
+
+      netFlows()!.dispatchEvent(new CustomEvent('value-changed', { detail: { value: { net_flows: false } } }));
+      await editor.updateComplete;
+      expect(fired[fired.length - 1].nodes).toEqual([{ id: 'sensor.discharge', section: 0 }]);
+      expect(netFlows()!.data).toEqual({ net_flows: false });
+
+      editor.undo();
+      expect(fired[fired.length - 1].nodes).toEqual(nodes);
+    });
+
     it('warns when turned off before the preview built the chart', async () => {
       await open(deepFreeze({ type: 'custom:sankey-chart', autoconfig: {} }) as SankeyChartConfig);
       await setAutoconfig(false);

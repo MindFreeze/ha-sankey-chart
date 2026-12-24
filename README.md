@@ -40,7 +40,7 @@ You can build the chart in the dashboard's card editor, directly on the preview:
 
 While you edit, the preview also draws what the card normally hides, so you can work with it: nodes the card hides (a value of 0 or below `min_state`) and links without a flow are dashed, and empty sections are drop areas. Editing in the preview needs Home Assistant 2026.2 or newer.
 
-Using [autoconfig](#autoconfig)? Select **Customize** in the editor to turn the generated chart into nodes and links you can edit.
+Using [autoconfig](#autoconfig)? Select **Customize** in the editor to turn the generated chart into nodes and links you can edit. If the chart has grid or battery nodes from the energy dashboard, you can still switch **Net flows** on or off afterwards. Your other changes stay as they are.
 
 ## Options
 

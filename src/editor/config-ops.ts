@@ -1,4 +1,5 @@
 import type { GeneratedConfig } from '../editor-bridge';
+import type { EnergySource } from '../energy';
 import { migrateV3Config } from '../migrate';
 import type { V3Config, V3SectionConfig } from '../migrate';
 import type { Link, Node, NodeType, SankeyChartConfig, SectionConfig } from '../types';
@@ -434,4 +435,37 @@ export function autoconfigToManual(config: SankeyChartConfig, generated: Generat
     links: generated.links.map(link => stripUndefined({ ...link })),
     sections: generated.sections.map(section => stripUndefined({ ...section })),
   };
+}
+
+/** Pairs each grid or battery entity node with the entity of its opposite flow, the way autoconfig does. */
+function oppositeFlows(config: SankeyChartConfig, sources: EnergySource[]): Map<Node, string> {
+  const opposite = new Map<string, string>();
+  sources.forEach(({ type, stat_energy_from: from, stat_energy_to: to }) => {
+    if ((type !== 'grid' && type !== 'battery') || !from || !to) return;
+    if (!opposite.has(from)) opposite.set(from, to);
+    if (!opposite.has(to)) opposite.set(to, from);
+  });
+  const result = new Map<Node, string>();
+  nodesOf(config).forEach(node => {
+    const entity = opposite.get(node.entity_id || node.id);
+    if (entity && (node.type ?? 'entity') === 'entity') result.set(node, entity);
+  });
+  return result;
+}
+
+/** Whether the grid and battery nodes show net flows, or undefined when there are none. */
+export function getNetFlows(config: SankeyChartConfig, sources: EnergySource[]): boolean | undefined {
+  const flows = Array.from(oppositeFlows(config, sources));
+  if (!flows.length) return undefined;
+  return flows.every(([node, entity]) => !!node.subtract_entities?.includes(entity));
+}
+
+export function setNetFlows(config: SankeyChartConfig, sources: EnergySource[], net: boolean): SankeyChartConfig {
+  let result = config;
+  oppositeFlows(config, sources).forEach((entity, node) => {
+    const others = (node.subtract_entities ?? []).filter(id => id !== entity);
+    const subtract = net ? [...others, entity] : others;
+    result = updateNode(result, node.id, { subtract_entities: subtract.length ? subtract : undefined }).config;
+  });
+  return result;
 }

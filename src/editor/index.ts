@@ -11,6 +11,7 @@ import {
   PreviewSelection,
   selectionEquals,
 } from '../editor-bridge';
+import { EnergySource, getEnergyPreferences } from '../energy';
 import { SankeyEditorBridge } from '../preview/bridge';
 import type { SankeyChartConfig } from '../types';
 import { isAutoPassthrough, normalizeConfig } from '../utils';
@@ -21,6 +22,7 @@ import {
   ensureV4,
   findLink,
   findNode,
+  getNetFlows,
   isAutoconfig,
   moveNode,
   MoveNodeOptions,
@@ -28,6 +30,7 @@ import {
   outgoing,
   removeLink,
   removeNode,
+  setNetFlows,
 } from './config-ops';
 import type { Edit, EditOptions, EditorController, EditResult } from './controller';
 import { changedKeys, common, formatList, memoizeOne, nodeName, tr, trCount } from './helpers';
@@ -63,6 +66,7 @@ const TOAST_ID = 'sankey-chart-editor-undo';
 const TOAST_DURATION = 5000;
 
 const AUTOCONFIG_TOGGLE = [{ name: 'autoconfig', selector: { boolean: {} } }];
+const NET_FLOWS_TOGGLE = [{ name: 'net_flows', selector: { boolean: {} } }];
 
 interface UndoEntry {
   config: SankeyChartConfig;
@@ -116,6 +120,7 @@ export class SankeyChartEditor extends LitElement implements LovelaceCardEditor,
   @state() private _undoStack: UndoEntry[] = [];
   @state() private _generated?: GeneratedConfig;
   @state() private _helpers?: unknown;
+  @state() private _energySources: EnergySource[] = [];
   // HA before 2026.2 drops configs that differ only by the Symbol, so the preview may never get it
   @state() private _bridgeDelivered = false;
 
@@ -144,6 +149,7 @@ export class SankeyChartEditor extends LitElement implements LovelaceCardEditor,
   );
   private _autoconfigData = memoizeOne(autoconfigData);
   private _toggleData = memoizeOne((autoconfig: boolean) => ({ autoconfig }));
+  private _netFlowsData = memoizeOne((net_flows: boolean) => ({ net_flows }));
   private _autoconfigSchema = memoizeOne(autoconfigSchema);
 
   public setConfig(config: SankeyChartConfig): void {
@@ -525,6 +531,15 @@ export class SankeyChartEditor extends LitElement implements LovelaceCardEditor,
     this._helpers = load ? await load() : {};
   }
 
+  private async _loadEnergySources(): Promise<void> {
+    try {
+      this._energySources = (await getEnergyPreferences(this.hass))?.energy_sources ?? [];
+    } catch (err) {
+      // Rejects when the energy dashboard is not set up, which leaves no flows to toggle
+      this._energySources = [];
+    }
+  }
+
   protected shouldUpdate(): boolean {
     if (!this._initialized) {
       this._initialize();
@@ -547,6 +562,7 @@ export class SankeyChartEditor extends LitElement implements LovelaceCardEditor,
     if (this._config === undefined) return;
     if (this._helpers === undefined) return;
     this._initialized = true;
+    this._loadEnergySources();
 
     if (!customElements.get('ha-form')) {
       (customElements.get('hui-button-card') as any)?.getConfigElement();
@@ -608,6 +624,7 @@ export class SankeyChartEditor extends LitElement implements LovelaceCardEditor,
     const auto = isAutoconfig(config);
     const isMetric = (this.hass.config?.unit_system?.length as string) === 'km';
     const data = this._optionsData(config, this._defaults(config, isMetric));
+    const netFlows = auto ? undefined : getNetFlows(config, this._energySources);
     const undo = canUndo
       ? html`
           <ha-icon-button .label=${common(this.hass, 'undo')} @click=${() => this.undo()}>
@@ -646,6 +663,18 @@ export class SankeyChartEditor extends LitElement implements LovelaceCardEditor,
                 .config=${config}
                 .ctrl=${this}
               ></sankey-chart-sections-editor>
+              ${netFlows === undefined
+                ? nothing
+                : html`
+                    <ha-form
+                      .hass=${this.hass}
+                      .data=${this._netFlowsData(netFlows)}
+                      .schema=${NET_FLOWS_TOGGLE}
+                      .computeLabel=${computeLabel}
+                      .computeHelper=${computeHelper}
+                      @value-changed=${this._netFlowsToggled}
+                    ></ha-form>
+                  `}
               ${toggle}
             `}
         <ha-form
@@ -713,6 +742,12 @@ export class SankeyChartEditor extends LitElement implements LovelaceCardEditor,
       },
       { undo: true },
     );
+  }
+
+  private _netFlowsToggled(ev: CustomEvent): void {
+    ev.stopPropagation();
+    const net = !!(ev.detail.value as { net_flows?: boolean }).net_flows;
+    this.edit(config => ({ config: setNetFlows(config, this._energySources, net) }), { undo: true });
   }
 
   private _autoconfigChanged(data: Record<string, unknown>, ev: CustomEvent): void {
